@@ -89,8 +89,16 @@ jobs:
           mkdir -p android/app/src/main/assets/public
           # Copy DARI www/ KE public/ (arah yang benar)
           cp -r www/. android/app/src/main/assets/public/
+          # Copy capacitor config files yang di-ignore git
+          cp capacitor.config.json android/app/src/main/assets/capacitor.config.json
+          # Generate capacitor.plugins.json dari package.json jika tidak ada
+          if [ ! -f "android/app/src/main/assets/capacitor.plugins.json" ]; then
+            echo "[]" > android/app/src/main/assets/capacitor.plugins.json
+          fi
           echo "=== public/ contents after copy ==="
           ls -la android/app/src/main/assets/public/
+          echo "=== capacitor config files ==="
+          ls -la android/app/src/main/assets/capacitor*.json
           # Pastikan index.html ada
           if [ ! -f "android/app/src/main/assets/public/index.html" ]; then
             echo "ERROR: index.html tidak ada di public/"
