@@ -88,6 +88,8 @@ jobs:
           cp -r android/app/src/main/assets/public/* www/ 2>/dev/null || true
           echo "www contents:"
           ls www/
+          # Jalankan capacitor sync untuk pastikan assets ter-copy ke android
+          npx cap sync android --no-build 2>/dev/null || true
           echo "✅ Capacitor assets synced"
         
       # ── 6. Grant execute permission Gradle wrapper ───────────────
