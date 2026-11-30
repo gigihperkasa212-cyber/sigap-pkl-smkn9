@@ -193,7 +193,22 @@ jobs:
             -file sigap_cert.pem
           echo "✅ Certificate exported"
 
-      # ── 10. Rename APK & AAB ─────────────────────────────────────
+      # ── 8b. Verify AAB contents ──────────────────────────────────
+      - name: Verify AAB contains web assets
+        run: |
+          AAB=$(find android/app/build/outputs/bundle/release/ -name "*.aab" 2>/dev/null | head -1)
+          if [ -z "$AAB" ]; then
+            echo "ERROR: AAB tidak ditemukan"
+            exit 1
+          fi
+          echo "AAB file: $AAB"
+          echo "AAB size: $(du -h $AAB | cut -f1)"
+          # Cek isi AAB (AAB adalah zip file)
+          echo "=== Checking AAB contents for index.html ==="
+          unzip -l "$AAB" | grep -i "index.html" || echo "WARNING: index.html tidak ditemukan di AAB!"
+          unzip -l "$AAB" | grep -i "assets/public" | head -20
+          echo "=== Total assets/public entries ==="
+          unzip -l "$AAB" | grep "assets/public" | wc -l
       - name: Rename APK and AAB
         run: |
           VER=${{ steps.version.outputs.version_name }}
