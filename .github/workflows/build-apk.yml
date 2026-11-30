@@ -79,6 +79,16 @@ jobs:
           cache: 'npm'
       - name: npm install
         run: npm install
+
+      # ── 5b. Sync Capacitor assets ─────────────────────────────────
+      - name: Sync Capacitor web assets
+        run: |
+          # Copy assets public ke www (folder yang dipakai Capacitor)
+          mkdir -p www
+          cp -r android/app/src/main/assets/public/* www/ 2>/dev/null || true
+          echo "www contents:"
+          ls www/
+          echo "✅ Capacitor assets synced"
         
       # ── 6. Grant execute permission Gradle wrapper ───────────────
       - name: Grant Gradlew permission
