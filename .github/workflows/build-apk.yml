@@ -80,17 +80,23 @@ jobs:
       - name: npm install
         run: npm install
 
-      # ── 5b. Sync Capacitor assets ─────────────────────────────────
-      - name: Sync Capacitor web assets
+      # ── 5b. Copy web assets ke Android assets ───────────────────
+      - name: Copy web assets to Android
         run: |
-          # Copy assets public ke www (folder yang dipakai Capacitor)
-          mkdir -p www
-          cp -r android/app/src/main/assets/public/* www/ 2>/dev/null || true
-          echo "www contents:"
-          ls www/
-          # Jalankan capacitor sync untuk pastikan assets ter-copy ke android
-          npx cap sync android --no-build 2>/dev/null || true
-          echo "✅ Capacitor assets synced"
+          echo "=== www/ contents (source) ==="
+          ls -la www/
+          # Buat folder tujuan
+          mkdir -p android/app/src/main/assets/public
+          # Copy DARI www/ KE public/ (arah yang benar)
+          cp -r www/. android/app/src/main/assets/public/
+          echo "=== public/ contents after copy ==="
+          ls -la android/app/src/main/assets/public/
+          # Pastikan index.html ada
+          if [ ! -f "android/app/src/main/assets/public/index.html" ]; then
+            echo "ERROR: index.html tidak ada di public/"
+            exit 1
+          fi
+          echo "✅ Web assets copied: index.html confirmed"
         
       # ── 6. Grant execute permission Gradle wrapper ───────────────
       - name: Grant Gradlew permission
