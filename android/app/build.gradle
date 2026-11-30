@@ -20,11 +20,13 @@ android {
         applicationId "com.smkn9.sigappkl"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2220
-        versionName "2.2.20"
+        versionCode 2222
+        versionName "2.2.22"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            // Pastikan semua assets Capacitor tidak di-compress dalam AAB
+            noCompress 'html', 'js', 'css', 'json', 'woff', 'woff2', 'ttf', 'eot', 'svg', 'png', 'jpg', 'jpeg', 'gif', 'ico', 'webp'
         }
     }
     signingConfigs {
@@ -46,6 +48,18 @@ android {
         }
         debug {
             signingConfig signingConfigs.release
+        }
+    }
+    // Pastikan assets tidak di-split dalam AAB — penting untuk Capacitor WebView
+    bundle {
+        language {
+            enableSplit = false
+        }
+        density {
+            enableSplit = false
+        }
+        abi {
+            enableSplit = true
         }
     }
 }
