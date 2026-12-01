@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 // ob_start untuk menangani BOM dan whitespace sebelum output
 if (ob_get_level()) ob_end_clean();
 ob_start();
@@ -143,13 +143,13 @@ if ($_action_early === 'sse_events' || $_action_early === 'realtime_events') {
 }
 
 // â”€â”€â”€ HEADER JSON (hanya untuk non-SSE) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With');
+header('Content-Type: application/json; charset=utf-8', true);
+header('Access-Control-Allow-Origin: *', true);
+header('Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS', true);
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With', true);
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
-    http_response_code(200);
+    http_response_code(204);
     exit();
 }
 
