@@ -2075,7 +2075,7 @@ async function handleLoginSubmit(e) {
   try {
     const fetchApi = async (url) => {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 4000);
+      const timeoutId = setTimeout(() => controller.abort(), 8000);
       try {
         const res = await fetch(url, {
           method: 'POST',
@@ -2084,20 +2084,31 @@ async function handleLoginSubmit(e) {
           signal: controller.signal
         });
         clearTimeout(timeoutId);
-        if (res.ok) return await res.json();
+        // Baca response body meski status 4xx/5xx — agar pesan error server bisa ditampilkan
+        const json = await res.json().catch(() => null);
+        if (json) return json;
+        // Jika JSON kosong tapi status ok, kembalikan objek sukses minimal
+        if (res.ok) return { success: false, message: 'Respons server tidak valid.' };
       } catch (e) {
         clearTimeout(timeoutId);
+        // Bedakan network error dari abort (timeout)
+        if (e && e.name === 'AbortError') {
+          return { success: false, message: 'Koneksi ke server timeout. Periksa jaringan internet Anda.', _networkError: true };
+        }
+        return { success: false, message: 'Tidak dapat terhubung ke server. Periksa jaringan internet Anda.', _networkError: true };
       }
       return null;
     };
 
-    const isPyServer = location.port === '8000' || location.port === '8088';
+    // Di APK Capacitor, hanya gunakan URL absolut ke server — URL relatif tidak valid
+    const isCap = window.location.protocol === 'capacitor:' || window.location.protocol === 'ionic:';
+    const isPyServer = !isCap && (location.port === '8000' || location.port === '8088');
     const primaryUrl = isPyServer ? '/api/login' : apiUrl('api.php?action=login');
-    const secondaryUrl = isPyServer ? apiUrl('api.php?action=login') : '/api/login';
 
     let data = await fetchApi(primaryUrl);
-    if (!data) {
-      data = await fetchApi(secondaryUrl);
+    // Fallback ke Python server hanya jika bukan APK dan primary gagal dengan network error
+    if ((!data || data._networkError) && isPyServer) {
+      data = await fetchApi(apiUrl('api.php?action=login'));
     }
 
     if (data && data.success && data.user) {
