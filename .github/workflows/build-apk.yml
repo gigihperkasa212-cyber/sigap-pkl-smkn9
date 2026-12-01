@@ -89,6 +89,12 @@ jobs:
           mkdir -p android/app/src/main/assets/public
           # Copy DARI www/ KE public/ (arah yang benar)
           cp -r www/. android/app/src/main/assets/public/
+          # Fix FontAwesome webfont path: all.min.css expects ../webfonts/ from css/
+          # So webfonts must be at public/webfonts/ (not public/css/webfonts/)
+          mkdir -p android/app/src/main/assets/public/webfonts
+          cp android/app/src/main/assets/public/css/webfonts/* android/app/src/main/assets/public/webfonts/ 2>/dev/null || true
+          echo "=== webfonts at root level ==="
+          ls android/app/src/main/assets/public/webfonts/
           # Copy capacitor config files yang di-ignore git
           cp capacitor.config.json android/app/src/main/assets/capacitor.config.json
           # Generate capacitor.plugins.json dari package.json jika tidak ada
