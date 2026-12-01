@@ -1,16 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Trust self-signed certificate SIGAP server untuk fetch() via OkHttp -->
+    <!-- Domain utama SIGAP: Let's Encrypt — trust system CA -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">sigap.smkn9malang.sch.id</domain>
+        <trust-anchors>
+            <certificates src="system"/>
+            <certificates src="user"/>
+        </trust-anchors>
+    </domain-config>
+    <!-- IP server lama / fallback: izinkan HTTP dan trust semua CA -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">103.153.190.69</domain>
         <trust-anchors>
             <certificates src="system"/>
             <certificates src="user"/>
-            <!-- Trust certificate SIGAP server yang di-embed langsung di APK -->
-            <certificates src="@raw/sigap_server"/>
         </trust-anchors>
     </domain-config>
-    <!-- Base: izinkan HTTP dan HTTPS ke semua host -->
+    <!-- Base: izinkan cleartext ke host lain (Leaflet tiles, Nominatim, dsb.) -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system"/>

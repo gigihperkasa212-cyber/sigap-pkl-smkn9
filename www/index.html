@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
@@ -22,8 +22,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Font Awesome Icons — lokal agar tampil offline di APK tanpa internet -->
-  <link rel="stylesheet" href="css/all.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   
   <!-- Leaflet Map CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -820,18 +819,29 @@
 
           <!-- Quick Filters Row for Guru Tab -->
           <div class="card p-2 mb-2" style="background: rgba(15, 23, 42, 0.6); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;">
-            <div style="display:flex; gap:8px; flex:1; min-width:200px;">
-              <select id="guruTabFilterGuru" onchange="renderGuruLogPresensiTab()" style="background:#1e293b; color:#fff; border:1px solid #4f46e5; padding:6px 10px; border-radius:6px; font-size:0.78rem; flex:1; outline:none;">
+            <div style="display:flex; gap:8px; flex:1; min-width:200px; flex-wrap:wrap;">
+              <select id="guruTabFilterGuru" onchange="renderGuruLogPresensiTab()" style="background:#1e293b; color:#fff; border:1px solid #4f46e5; padding:6px 10px; border-radius:6px; font-size:0.78rem; flex:2; min-width:140px; outline:none;">
                 <option value="ALL">-- Kelompok Bimbingan Saya --</option>
                 <option value="ALL_SCHOOL">Semua Siswa Sekolah (Master List)</option>
               </select>
-              <select id="guruTabFilterStatus" onchange="renderGuruLogPresensiTab()" style="background:#1e293b; color:#fff; border:1px solid #4f46e5; padding:6px 10px; border-radius:6px; width:130px; outline:none;">
+              <select id="guruTabFilterStatus" onchange="renderGuruLogPresensiTab()" style="background:#1e293b; color:#fff; border:1px solid #4f46e5; padding:6px 10px; border-radius:6px; width:120px; outline:none;">
                 <option value="ALL">Semua Status</option>
                 <option value="Hadir">Hadir</option>
                 <option value="Izin">Izin</option>
                 <option value="Sakit">Sakit</option>
                 <option value="Alpa">Alpa</option>
               </select>
+              <!-- Filter Tanggal -->
+              <select id="guruTabFilterDateMode" onchange="toggleGuruDateRange()" style="background:#1e293b; color:#fff; border:1px solid #4f46e5; padding:6px 10px; border-radius:6px; width:120px; outline:none; font-size:0.78rem;">
+                <option value="today">Hari Ini</option>
+                <option value="range">Pilih Tanggal</option>
+                <option value="all">Semua Tanggal</option>
+              </select>
+              <div id="guruDateRangePanel" style="display:none; gap:4px; align-items:center; flex-wrap:nowrap;">
+                <input type="date" id="guruTabFilterDateStart" onchange="renderGuruLogPresensiTab()" style="background:#1e293b; color:#fff; border:1px solid #4f46e5; padding:5px 8px; border-radius:6px; font-size:0.78rem; width:130px; outline:none;">
+                <span style="color:#64748b; font-size:0.75rem;">s/d</span>
+                <input type="date" id="guruTabFilterDateEnd" onchange="renderGuruLogPresensiTab()" style="background:#1e293b; color:#fff; border:1px solid #4f46e5; padding:5px 8px; border-radius:6px; font-size:0.78rem; width:130px; outline:none;">
+              </div>
             </div>
             <button type="button" class="btn-sm btn-outline" onclick="refreshGuruTabFeed()" style="font-size:0.75rem; padding:6px 12px; cursor:pointer;">
               <i class="fa-solid fa-arrows-rotate text-emerald-400"></i> Refresh
@@ -1535,13 +1545,27 @@
           <!-- Card 2: Reset Student Attendance Stats & Permission Requests -->
           <div class="card form-card mb-3" id="resetAttendanceStatsCard" style="border-left:4px solid #f59e0b; background: rgba(245, 158, 11, 0.05);">
             <h4 style="color:#fbbf24;"><i class="fa-solid fa-broom text-amber-400"></i> Reset Rekap Presensi, Izin & Statistik Grafik</h4>
-            <p class="text-xs text-muted mb-2">Kosongkan seluruh data presensi: Log Absen Masuk & Pulang, total statistik Hadir/Izin/Sakit/Alpa, surat permohonan izin/sakit, serta Statistik Grafik Kehadiran. <strong>Akun Siswa & Guru Pembimbing tetap utuh dan TIDAK dihapus.</strong></p>
+            <p class="text-xs text-muted mb-2">Kosongkan total statistik Hadir, Izin, Sakit, Alpa, surat permohonan izin/sakit, serta <strong>Statistik Grafik Kehadiran Real-time 3D</strong>. <strong>Akun Siswa & Guru Pembimbing tetap utuh dan TIDAK dihapus.</strong></p>
             <button type="button" class="btn-primary full-width mt-1" style="background: linear-gradient(135deg, #d97706 0%, #f59e0b 100%); cursor:pointer;" onclick="resetStudentAttendanceStatsPrompt()">
-              <i class="fa-solid fa-chart-pie"></i> Reset Absen Masuk/Pulang, Hadir, Izin, Sakit, Alpa & Statistik Grafik
+              <i class="fa-solid fa-chart-pie"></i> Kosongkan Total Hadir, Izin, Sakit, Alpa, Pengajuan Izin & Statistik Grafik
             </button>
           </div>
 
-          <!-- Card 3: Danger Zone: Reset Database System (Master Admin Only) -->
+          <!-- Card 3: Reset Per Siswa -->
+          <div class="card form-card mb-3" id="resetPerSiswaCard" style="border-left:4px solid #f97316; background: rgba(249, 115, 22, 0.05);">
+            <h4 style="color:#fb923c;"><i class="fa-solid fa-user-xmark text-orange-400"></i> Reset Presensi Per Siswa</h4>
+            <p class="text-xs text-muted mb-2">Kosongkan seluruh riwayat presensi, izin/sakit, dan jurnal milik <strong>satu siswa tertentu</strong>. Akun siswa tidak dihapus.</p>
+            <div style="display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap;">
+              <select id="selectResetSiswa" style="flex:1; min-width:160px; background:#1e293b; color:#e2e8f0; border:1px solid rgba(249,115,22,0.4); border-radius:8px; padding:7px 10px; font-size:0.82rem;">
+                <option value="">-- Pilih Siswa --</option>
+              </select>
+              <button type="button" class="btn-primary mt-1" style="background: linear-gradient(135deg, #ea580c 0%, #f97316 100%); cursor:pointer; white-space:nowrap;" onclick="resetStudentDataPrompt()">
+                <i class="fa-solid fa-user-xmark"></i> Reset Data Siswa Ini
+              </button>
+            </div>
+          </div>
+
+          <!-- Card 4: Danger Zone: Reset Database System (Master Admin Only) -->
           <div class="card form-card mb-3" id="resetDatabaseCard" style="border-left:4px solid #ef4444; background: rgba(239, 68, 68, 0.05);">
             <h4 style="color:#f87171;"><i class="fa-solid fa-triangle-exclamation text-rose-500"></i> Reset Database Sistem (Master Admin)</h4>
             <p class="text-xs text-muted mb-2">Peringatan: Menghapus seluruh riwayat log presensi, permohonan izin/sakit, serta seluruh daftar siswa & guru dari database. Akun Master Admin (admin) akan tetap aktif & aman.</p>
@@ -2175,7 +2199,17 @@
 
         <!-- Catatan opsional -->
         <div style="margin-bottom:14px;">
-          <label style="font-size:0.75rem;color:#94a3b8;display:block;margin-bottom:4px;">Catatan (opsional)</label>
+          <label style="font-size:0.75rem;color:#94a3b8;display:block;margin-bottom:4px;">Catatan atau tempel link Google Maps (opsional)</label>
+          <!-- Input alternatif: paste link Google Maps jika GPS tidak akurat -->
+          <div style="display:flex;gap:6px;margin-bottom:6px;">
+            <input type="text" id="ajukanKoordMapsLink" placeholder="Tempel link maps.google.com atau koordinat: -7.9825, 112.6867"
+              style="flex:1;background:rgba(255,255,255,0.06);border:1px solid rgba(99,102,241,0.35);border-radius:7px;padding:7px 10px;font-size:0.78rem;color:#e2e8f0;outline:none;">
+            <button type="button" onclick="parseAjukanMapsLink()"
+              style="background:rgba(99,102,241,0.25);color:#a5b4fc;border:1px solid rgba(99,102,241,0.4);border-radius:7px;padding:7px 11px;font-size:0.78rem;cursor:pointer;white-space:nowrap;">
+              <i class="fa-solid fa-map-pin"></i> Pakai
+            </button>
+          </div>
+          <small id="ajukanKoordMapsLinkStatus" style="font-size:0.7rem;display:block;margin-bottom:6px;color:#94a3b8;"></small>
           <textarea id="ajukanKoordCatatan" rows="2" placeholder="Mis: Lantai 2 gedung utama, dekat lobi..."
             style="width:100%;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.15);border-radius:7px;padding:9px 12px;font-size:0.8rem;color:#e2e8f0;resize:none;box-sizing:border-box;"></textarea>
         </div>
@@ -2198,6 +2232,6 @@
   </div>
 
   <!-- Custom App Logic -->
-  <script src="js/app.js?v=2.1.50"></script>
+  <script src="js/app.js?v=2.2.172"></script>
 </body>
 </html>
