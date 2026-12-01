@@ -136,24 +136,20 @@ jobs:
       - name: Auto bump version
         id: version
         run: |
-          # Baca versi saat ini dari build.gradle
-          CURRENT_VER=$(grep 'versionName' android/app/build.gradle | grep -oP '"\K[^"]+' | head -1)
-          CURRENT_CODE=$(grep 'versionCode' android/app/build.gradle | grep -oP '\d+' | head -1)
+          # Pakai GitHub run_number yang selalu unik dan bertambah
+          RUN_NUM=${{ github.run_number }}
 
           # Jika ada input manual, pakai itu
           if [ -n "${{ github.event.inputs.version_name }}" ]; then
             VER="${{ github.event.inputs.version_name }}"
           else
-            # Auto increment patch version: 2.2.208 → 2.2.209
-            MAJOR=$(echo $CURRENT_VER | cut -d. -f1)
-            MINOR=$(echo $CURRENT_VER | cut -d. -f2)
-            PATCH=$(echo $CURRENT_VER | cut -d. -f3)
-            PATCH=$((PATCH + 1))
-            VER="${MAJOR}.${MINOR}.${PATCH}"
+            # Format: 2.run_number (misal run #350 → 2.350)
+            # Ini SELALU unik dan tidak pernah konflik
+            VER="2.${RUN_NUM}"
           fi
 
-          # versionCode = kombinasi angka dari versi (misal 2.2.209 → 2209)
-          CODE=$(echo $VER | awk -F. '{printf "%d%d%02d", $1, $2, $3}')
+          # versionCode = run_number + 10000 (agar selalu lebih besar dari versi lama)
+          CODE=$((RUN_NUM + 10000))
 
           # Update build.gradle
           sed -i "s/versionCode [0-9]*/versionCode $CODE/" android/app/build.gradle
@@ -161,7 +157,7 @@ jobs:
 
           echo "version_name=$VER" >> $GITHUB_OUTPUT
           echo "version_code=$CODE" >> $GITHUB_OUTPUT
-          echo "✅ Version: v$VER (code: $CODE)"
+          echo "✅ Version: v$VER (code: $CODE, run: $RUN_NUM)"
 
       # ── 8. Build Release APK ─────────────────────────────────────
       - name: Build Release APK
