@@ -1260,6 +1260,8 @@ function saveJournals(journals) {
   _journalCache      = journals;
   _journalCacheDirty  = false;
   localStorage.setItem(STORAGE_KEY_JOURNAL, JSON.stringify(journals));
+  // Rule 4: re-cek warning setelah jurnal disimpan (popup hilang jika syarat terpenuhi)
+  if (typeof checkConsecutiveAlpa === 'function') setTimeout(checkConsecutiveAlpa, 300);
 }
 
 function getJournalsByStudent(studentName) {
@@ -8550,6 +8552,8 @@ function renderStats() {
     return (u && (u.pkl_start_date || u.created_date)) || null;
   }
 
+  var studentLogs = [], studentPerms = [];
+
   if (activeUser && activeUser.role === 'siswa') {
     var myStart = activeUser.pkl_start_date || activeUser.created_date || null;
     studentLogs = logs.filter(l => l.studentName === activeUser.name &&
@@ -8569,59 +8573,70 @@ function renderStats() {
       var start = _getPklStart(p.studentName);
       return !start || (p.startDate||p.tanggal||'') >= start;
     });
+  } else {
+    studentLogs = logs;
+    studentPerms = perms;
   }
 
-  // ── FIX double-count: gunakan Set tanggal untuk deduplifikasi ──────────────
-  // Hadir: dari logs dengan status Hadir/variasi — deduplikasi per siswa+tanggal
-  var hadirSet = new Set();
+  // ── RULE 1: Hadir dihitung per sesi (masuk=1, pulang=1, keduanya=2) ──────
+  // Key: siswa_tanggal, value: {masuk, pulang}
+  var hadirMap = {};
   studentLogs.forEach(function(l) {
     var st = (l.status || '').toLowerCase();
-    if (st === 'hadir' || st.includes('hadir') || st.includes('pengantaran') ||
-        st.includes('monitoring') || st.includes('penjemputan')) {
-      hadirSet.add((l.studentName || '') + '_' + (l.date || ''));
-    }
+    var isHadir = st === 'hadir' || st.includes('hadir') || st.includes('pengantaran') ||
+                  st.includes('monitoring') || st.includes('penjemputan');
+    if (!isHadir) return;
+    var key = (l.studentName || '') + '_' + (l.date || '');
+    if (!hadirMap[key]) hadirMap[key] = { masuk: false, pulang: false };
+    if (l.masuk && l.masuk !== '-') hadirMap[key].masuk = true;
+    if (l.pulang && l.pulang !== '-') hadirMap[key].pulang = true;
   });
-  const hadir = hadirSet.size;
+  var hadir = 0;
+  Object.values(hadirMap).forEach(function(v) {
+    if (v.masuk) hadir++;   // datang = +1
+    if (v.pulang) hadir++;  // pulang = +1
+  });
 
-  // Izin: gabungkan log izin + permission izin Disetujui, deduplikasi per siswa+tanggal
-  var izinSet = new Set();
-  studentLogs.forEach(function(l) {
-    if ((l.status || '') === 'Izin') izinSet.add((l.studentName || '') + '_' + (l.date || ''));
-  });
-  studentPerms.filter(p => p.type === 'Izin' && p.status === 'Disetujui').forEach(function(p) {
-    // Tambahkan semua tanggal dalam rentang izin
+  // ── RULE 2: Izin/Sakit hanya yang Disetujui, mengurangi alpa retroaktif ──
+  // Kumpulkan semua tanggal izin/sakit yang disetujui
+  var izinApprovedDates = new Set();  // "siswa_tanggal"
+  var sakitApprovedDates = new Set(); // "siswa_tanggal"
+
+  function _expandPermDates(p, targetSet) {
     try {
       var cur = new Date(p.startDate || p.tanggal || '');
       var end = new Date(p.endDate   || p.tanggal || '');
       while (cur <= end) {
-        izinSet.add((p.studentName || '') + '_' + cur.toISOString().split('T')[0]);
+        targetSet.add((p.studentName || '') + '_' + cur.toISOString().split('T')[0]);
         cur.setDate(cur.getDate() + 1);
       }
     } catch(e) {}
-  });
-  const izin = izinSet.size;
+  }
 
-  // Sakit: sama seperti izin
-  var sakitSet = new Set();
+  studentPerms.filter(function(p) {
+    return p.type === 'Izin' && p.status === 'Disetujui';
+  }).forEach(function(p) { _expandPermDates(p, izinApprovedDates); });
+
+  studentPerms.filter(function(p) {
+    return p.type === 'Sakit' && p.status === 'Disetujui';
+  }).forEach(function(p) { _expandPermDates(p, sakitApprovedDates); });
+
+  // Hitung izin & sakit dari set tanggal yang disetujui
+  const izin  = izinApprovedDates.size;
+  const sakit = sakitApprovedDates.size;
+
+  // ── RULE 3: Alpa = hari tanpa absensi sama sekali ──────────────────────────
+  // Tanggal alpa dari log eksplisit
+  var alpaLogSet = new Set();
   studentLogs.forEach(function(l) {
-    if ((l.status || '') === 'Sakit') sakitSet.add((l.studentName || '') + '_' + (l.date || ''));
+    if ((l.status || '') === 'Alpa') alpaLogSet.add((l.studentName || '') + '_' + (l.date || ''));
   });
-  studentPerms.filter(p => p.type === 'Sakit' && p.status === 'Disetujui').forEach(function(p) {
-    try {
-      var cur = new Date(p.startDate || p.tanggal || '');
-      var end = new Date(p.endDate   || p.tanggal || '');
-      while (cur <= end) {
-        sakitSet.add((p.studentName || '') + '_' + cur.toISOString().split('T')[0]);
-        cur.setDate(cur.getDate() + 1);
-      }
-    } catch(e) {}
-  });
-  const sakit = sakitSet.size;
-
-  // Alpa: dari logs dengan status Alpa — deduplikasi per siswa+tanggal
+  // Kurangi alpa jika tanggal tersebut sudah ada izin/sakit Disetujui (retroaktif Rule 2)
   var alpaSet = new Set();
-  studentLogs.forEach(function(l) {
-    if ((l.status || '') === 'Alpa') alpaSet.add((l.studentName || '') + '_' + (l.date || ''));
+  alpaLogSet.forEach(function(key) {
+    if (!izinApprovedDates.has(key) && !sakitApprovedDates.has(key)) {
+      alpaSet.add(key);
+    }
   });
   const alpa = alpaSet.size;
   // ──────────────────────────────────────────────────────────────────────────
@@ -8640,6 +8655,11 @@ function renderStats() {
   if (activeUser && activeUser.role === 'siswa') {
     updateStudentMonthlyStats();
   }
+
+  // Rule 4: Cek alpa berturut-turut untuk guru setelah stats diupdate
+  if (activeUser && (activeUser.role === 'guru' || activeUser.role === 'admin' || activeUser.username === 'admin')) {
+    setTimeout(checkConsecutiveAlpa, 300);
+  }
 }
 
 // Function to update monthly statistics for student
@@ -8653,22 +8673,16 @@ function updateStudentMonthlyStats() {
   const studentLogs  = logs.filter(l => l.studentName === activeUser.name &&
     (!_myPklStart || (l.date||'') >= _myPklStart));
   const studentPerms = perms.filter(p => p.studentName === activeUser.name &&
-    p.status === 'Disetujui' &&
     (!_myPklStart || (p.startDate||p.tanggal||'') >= _myPklStart));
 
   const currentDate  = new Date();
   const currentMonth = currentDate.getMonth();
   const currentYear  = currentDate.getFullYear();
 
-  // Helper: hitung deduplikasi per tanggal
-  function countUniq(arr, predicate) {
+  // Helper: expand permission date range ke Set tanggal (hanya Disetujui)
+  function _expandApproved(pArr, type) {
     var set = new Set();
-    arr.forEach(function(item) { if (predicate(item)) set.add(item.date || ''); });
-    return set.size;
-  }
-  function countPermUniq(pArr, type) {
-    var set = new Set();
-    pArr.filter(p => p.type === type).forEach(function(p) {
+    pArr.filter(p => p.type === type && p.status === 'Disetujui').forEach(function(p) {
       try {
         var cur = new Date(p.startDate || p.tanggal || '');
         var end = new Date(p.endDate   || p.tanggal || '');
@@ -8676,6 +8690,22 @@ function updateStudentMonthlyStats() {
       } catch(e) {}
     });
     return set;
+  }
+
+  // Helper: hitung hadir per sesi (masuk+pulang) dari log array
+  function _countHadir(arr) {
+    var map = {};
+    arr.forEach(function(l) {
+      var st = (l.status||'').toLowerCase();
+      if (!(st==='hadir'||st.includes('hadir')||st.includes('pengantaran')||st.includes('monitoring')||st.includes('penjemputan'))) return;
+      var k = l.date||'';
+      if (!map[k]) map[k] = { masuk: false, pulang: false };
+      if (l.masuk && l.masuk !== '-') map[k].masuk = true;
+      if (l.pulang && l.pulang !== '-') map[k].pulang = true;
+    });
+    var n = 0;
+    Object.values(map).forEach(function(v) { if(v.masuk) n++; if(v.pulang) n++; });
+    return n;
   }
 
   // Bulan ini
@@ -8687,29 +8717,30 @@ function updateStudentMonthlyStats() {
     return d.getMonth() === currentMonth && d.getFullYear() === currentYear;
   });
 
-  var cmHadirSet = new Set();
-  cml.forEach(l => { var s=(l.status||'').toLowerCase(); if(s==='hadir'||s.includes('hadir')||s.includes('pengantaran')||s.includes('monitoring')||s.includes('penjemputan')) cmHadirSet.add(l.date||''); });
-  var cmIzinSet  = new Set(cml.filter(l=>(l.status||'')==='Izin').map(l=>l.date||''));
-  countPermUniq(cmp,'Izin').forEach(d=>cmIzinSet.add(d));
-  var cmSakitSet = new Set(cml.filter(l=>(l.status||'')==='Sakit').map(l=>l.date||''));
-  countPermUniq(cmp,'Sakit').forEach(d=>cmSakitSet.add(d));
-  var cmAlpaSet  = new Set(cml.filter(l=>(l.status||'')==='Alpa').map(l=>l.date||''));
+  var cmIzinSet  = _expandApproved(cmp, 'Izin');
+  var cmSakitSet = _expandApproved(cmp, 'Sakit');
+  // Alpa bulan ini: log alpa dikurangi yang sudah ada izin/sakit disetujui
+  var cmAlpaSet  = new Set();
+  cml.filter(l=>(l.status||'')==='Alpa').forEach(l => {
+    var d = l.date||'';
+    if (!cmIzinSet.has(d) && !cmSakitSet.has(d)) cmAlpaSet.add(d);
+  });
 
-  const currentMonthHadir = cmHadirSet.size;
+  const currentMonthHadir = _countHadir(cml);
   const currentMonthIzin  = cmIzinSet.size;
   const currentMonthSakit = cmSakitSet.size;
   const currentMonthAlpa  = cmAlpaSet.size;
 
   // Total semua bulan
-  var totHadirSet = new Set();
-  studentLogs.forEach(l => { var s=(l.status||'').toLowerCase(); if(s==='hadir'||s.includes('hadir')||s.includes('pengantaran')||s.includes('monitoring')||s.includes('penjemputan')) totHadirSet.add(l.date||''); });
-  var totIzinSet  = new Set(studentLogs.filter(l=>(l.status||'')==='Izin').map(l=>l.date||''));
-  countPermUniq(studentPerms,'Izin').forEach(d=>totIzinSet.add(d));
-  var totSakitSet = new Set(studentLogs.filter(l=>(l.status||'')==='Sakit').map(l=>l.date||''));
-  countPermUniq(studentPerms,'Sakit').forEach(d=>totSakitSet.add(d));
-  var totAlpaSet  = new Set(studentLogs.filter(l=>(l.status||'')==='Alpa').map(l=>l.date||''));
+  var totIzinSet  = _expandApproved(studentPerms, 'Izin');
+  var totSakitSet = _expandApproved(studentPerms, 'Sakit');
+  var totAlpaSet  = new Set();
+  studentLogs.filter(l=>(l.status||'')==='Alpa').forEach(l => {
+    var d = l.date||'';
+    if (!totIzinSet.has(d) && !totSakitSet.has(d)) totAlpaSet.add(d);
+  });
 
-  const totalHadir = totHadirSet.size;
+  const totalHadir = _countHadir(studentLogs);
   const totalIzin  = totIzinSet.size;
   const totalSakit = totSakitSet.size;
   const totalAlpa  = totAlpaSet.size;
@@ -9908,6 +9939,9 @@ function approvePermission(permId, newStatus, rejectReason) {
 
   showToast(`Pengajuan ${item.type} untuk ${item.studentName} ${newStatus} oleh ${approverName}!`, 'info');
   renderTodayStatus();
+  // Rule 2+4: Jika disetujui, kurangi alpa retroaktif dan re-cek warning berturut-turut
+  renderStats();
+  if (typeof checkConsecutiveAlpa === 'function') setTimeout(checkConsecutiveAlpa, 500);
   renderStats();
   renderHistoryList();
   renderPermissionList();
@@ -13019,6 +13053,221 @@ window._runAutoAlpa = _runAutoAlpa;
 
 // Nonaktifkan auto-alpa — data alpa hanya dari absensi nyata
 window._runAutoAlpa = function() { return; };
+
+// ══════════════════════════════════════════════════════════════════
+// RULE 4: checkConsecutiveAlpa
+// Cek apakah ada siswa bimbingan yang alpa berturut-turut 2x.
+// Jika ya, tampilkan popup warning merah ke guru pembimbing.
+// Popup hilang otomatis setelah guru mengisi jurnal pembimbingan
+// untuk siswa tersebut.
+// ══════════════════════════════════════════════════════════════════
+function checkConsecutiveAlpa() {
+  if (!activeUser) return;
+  var isGuruOrAdmin = activeUser.role === 'guru' ||
+                      activeUser.role === 'admin' ||
+                      activeUser.username === 'admin';
+  if (!isGuruOrAdmin) return;
+
+  var students = getSupervisedStudentsOnly();
+  if (!students || students.length === 0) return;
+
+  var logs  = getLogs();
+  var perms = getPermissions();
+  var journals = getJournals();
+  var today = (function() {
+    var n = new Date();
+    return n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0') + '-' + String(n.getDate()).padStart(2,'0');
+  })();
+
+  var warnings = []; // daftar siswa yang perlu ditampilkan warning
+
+  students.forEach(function(student) {
+    if (!student || !student.name) return;
+
+    // Kumpulkan semua tanggal alpa siswa ini (sorted ascending)
+    var alpaLogs = logs.filter(function(l) {
+      return l.studentName === student.name && (l.status || '') === 'Alpa';
+    }).map(function(l) { return l.date || ''; })
+      .filter(function(d) { return d; })
+      .sort();
+
+    // Kurangi alpa yang sudah ada izin/sakit Disetujui
+    var approvedDates = new Set();
+    perms.filter(function(p) {
+      return p.studentName === student.name && p.status === 'Disetujui' &&
+             (p.type === 'Izin' || p.type === 'Sakit');
+    }).forEach(function(p) {
+      try {
+        var cur = new Date(p.startDate || p.tanggal || '');
+        var end = new Date(p.endDate   || p.tanggal || '');
+        while (cur <= end) {
+          approvedDates.add(cur.toISOString().split('T')[0]);
+          cur.setDate(cur.getDate() + 1);
+        }
+      } catch(e) {}
+    });
+
+    var realAlpaDates = alpaLogs.filter(function(d) { return !approvedDates.has(d); });
+    if (realAlpaDates.length < 2) return;
+
+    // Cek apakah ada 2 hari berturut-turut (hari kerja, Senin-Sabtu)
+    var consecutivePairs = [];
+    for (var i = 0; i < realAlpaDates.length - 1; i++) {
+      var d1 = new Date(realAlpaDates[i]);
+      var d2 = new Date(realAlpaDates[i + 1]);
+      // Hitung selisih hari — anggap berturut-turut jika d2 = d1 + 1 hari kerja
+      var diff = (d2 - d1) / (1000 * 60 * 60 * 24);
+      var isConsecutive = false;
+      if (diff === 1) {
+        isConsecutive = true; // 2 hari berturut langsung
+      } else if (diff === 3 && d1.getDay() === 5) {
+        isConsecutive = true; // Jumat → Senin (lewati weekend)
+      } else if (diff === 2 && d1.getDay() === 6) {
+        isConsecutive = true; // Sabtu → Senin
+      }
+      if (isConsecutive) {
+        consecutivePairs.push({ date1: realAlpaDates[i], date2: realAlpaDates[i + 1] });
+      }
+    }
+    if (consecutivePairs.length === 0) return;
+
+    // Ambil pasangan berturut-turut terbaru
+    var latestPair = consecutivePairs[consecutivePairs.length - 1];
+
+    // Cek apakah guru sudah tulis jurnal pembimbingan untuk siswa ini SETELAH tanggal alpa ke-2
+    var hasJurnalPembimbingan = journals.some(function(j) {
+      // Jurnal pembimbingan: supervisor (guru) yang menulis untuk siswa ini
+      // Field supervisor di jurnal = nama guru, studentName = nama siswa
+      var isForThisStudent = (j.studentName === student.name);
+      // Jurnal ditulis setelah tanggal alpa ke-2
+      var isAfterAlpa = (j.date || '') >= latestPair.date2;
+      // Jurnal dari guru (bukan siswa itu sendiri)
+      var isFromGuru = (j.supervisor && j.supervisor !== student.name);
+      return isForThisStudent && isAfterAlpa && isFromGuru;
+    });
+
+    if (!hasJurnalPembimbingan) {
+      warnings.push({
+        student: student,
+        date1: latestPair.date1,
+        date2: latestPair.date2,
+        totalAlpa: realAlpaDates.length
+      });
+    }
+  });
+
+  // Tampilkan atau hapus popup
+  _renderAlpaWarningPopup(warnings);
+}
+
+window.checkConsecutiveAlpa = checkConsecutiveAlpa;
+
+// ── Render popup warning alpa berturut-turut ─────────────────────────────
+function _renderAlpaWarningPopup(warnings) {
+  // Hapus popup lama
+  var old = document.getElementById('_alpaWarningPopup');
+  if (old) old.remove();
+
+  if (!warnings || warnings.length === 0) return;
+
+  var monthNames = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+  function _fmtDate(d) {
+    if (!d) return '-';
+    var parts = d.split('-');
+    if (parts.length < 3) return d;
+    return parseInt(parts[2]) + ' ' + monthNames[parseInt(parts[1])-1] + ' ' + parts[0];
+  }
+
+  var popup = document.createElement('div');
+  popup.id = '_alpaWarningPopup';
+  popup.style.cssText = [
+    'position:fixed',
+    'bottom:80px',
+    'left:12px',
+    'right:12px',
+    'z-index:99998',
+    'display:flex',
+    'flex-direction:column',
+    'gap:10px',
+    'pointer-events:none'
+  ].join(';');
+
+  warnings.forEach(function(w) {
+    var card = document.createElement('div');
+    card.style.cssText = [
+      'background:linear-gradient(135deg,#7f1d1d,#991b1b)',
+      'border:2px solid #ef4444',
+      'border-radius:14px',
+      'padding:14px 16px',
+      'color:#fff',
+      'font-family:inherit',
+      'box-shadow:0 8px 32px rgba(239,68,68,0.5)',
+      'pointer-events:all',
+      'animation:_alpaWarnPulse 1.5s ease-in-out infinite alternate'
+    ].join(';');
+
+    card.innerHTML =
+      '<div style="display:flex;align-items:flex-start;gap:10px;">' +
+        '<div style="font-size:1.6rem;flex-shrink:0;line-height:1;">&#9888;</div>' +
+        '<div style="flex:1;">' +
+          '<div style="font-size:0.9rem;font-weight:800;margin-bottom:4px;letter-spacing:0.3px;">' +
+            '&#128276; PERINGATAN ALPA BERTURUT-TURUT' +
+          '</div>' +
+          '<div style="font-size:0.82rem;font-weight:700;margin-bottom:2px;">' +
+            (w.student.name || '-') +
+          '</div>' +
+          '<div style="font-size:0.75rem;color:#fca5a5;margin-bottom:6px;">' +
+            '<span>&#127979; ' + (w.student.pklLocation || w.student.tempat_pkl || '-') + '</span>' +
+            (w.student.kelas ? ' &nbsp;|&nbsp; <span>&#128218; ' + w.student.kelas + '</span>' : '') +
+          '</div>' +
+          '<div style="font-size:0.75rem;background:rgba(0,0,0,0.25);padding:6px 10px;border-radius:8px;margin-bottom:8px;">' +
+            '<span style="color:#fbbf24;font-weight:700;">Alpa berturut-turut:</span>' +
+            ' ' + _fmtDate(w.date1) + ' &amp; ' + _fmtDate(w.date2) +
+            ' &nbsp;<span style="color:#f87171;">(Total: ' + w.totalAlpa + 'x)</span>' +
+          '</div>' +
+          '<div style="font-size:0.72rem;color:#fca5a5;font-style:italic;">' +
+            '&#128221; Popup ini hilang setelah Anda mengisi jurnal pembimbingan untuk siswa ini.' +
+          '</div>' +
+        '</div>' +
+        '<button onclick="this.closest(\'div[id]\').remove();" style="' +
+          'background:rgba(255,255,255,0.15);border:1px solid rgba(255,255,255,0.3);' +
+          'border-radius:6px;color:#fff;padding:4px 8px;cursor:pointer;font-size:0.75rem;' +
+          'flex-shrink:0;align-self:flex-start;' +
+        '">&#10005;</button>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;margin-top:10px;">' +
+        '<button onclick="switchTab(\'admin\');switchAdminSubTab(\'approvals\');' +
+          'this.closest(\'#_alpaWarningPopup\').remove();" style="' +
+          'flex:1;padding:8px 10px;background:rgba(255,255,255,0.15);' +
+          'border:1px solid rgba(255,255,255,0.4);border-radius:8px;' +
+          'color:#fff;cursor:pointer;font-size:0.78rem;font-weight:600;">' +
+          '&#128203; Lihat Log Presensi' +
+        '</button>' +
+        '<button onclick="switchTab(\'journal\');' +
+          'this.closest(\'#_alpaWarningPopup\').remove();" style="' +
+          'flex:1;padding:8px 10px;background:linear-gradient(135deg,#4f46e5,#6366f1);' +
+          'border:none;border-radius:8px;' +
+          'color:#fff;cursor:pointer;font-size:0.78rem;font-weight:700;">' +
+          '&#128221; Isi Jurnal Pembimbingan' +
+        '</button>' +
+      '</div>';
+
+    popup.appendChild(card);
+  });
+
+  // Inject animasi CSS jika belum ada
+  if (!document.getElementById('_alpaWarnStyle')) {
+    var style = document.createElement('style');
+    style.id = '_alpaWarnStyle';
+    style.textContent = '@keyframes _alpaWarnPulse{from{box-shadow:0 8px 32px rgba(239,68,68,0.4)}to{box-shadow:0 8px 40px rgba(239,68,68,0.8),0 0 0 4px rgba(239,68,68,0.2)}}';
+    document.head.appendChild(style);
+  }
+
+  document.body.appendChild(popup);
+}
+
+window._renderAlpaWarningPopup = _renderAlpaWarningPopup;
+// ══════════════════════════════════════════════════════════════════
 
 
 // Coba generate PDF langsung dari iframe yang sedang ditampilkan
