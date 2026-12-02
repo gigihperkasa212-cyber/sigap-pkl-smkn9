@@ -2759,22 +2759,19 @@ function applyUserInterface(user) {
   renderAdminApprovalReportsHistory();
   renderMonthlyReportsArchive();
 
-  const actionsContainer = document.getElementById('attendanceActionsContainer');
-  if (actionsContainer) {
-    if (user.role === 'admin' || user.username === 'admin') {
-      // Admin: set data-role, CSS akan tampilkan tombol monitoring otomatis
-      document.body.setAttribute('data-role', 'admin');
-      var monLabel = document.getElementById('monitoringBtnLabel');
-      if (monLabel) monLabel.textContent = 'Verifikasi Kunjungan PKL';
-    } else if (user.role === 'guru') {
-      // Guru: set data-role, CSS akan tampilkan tombol monitoring otomatis
-      document.body.setAttribute('data-role', 'guru');
-      var monLabel2 = document.getElementById('monitoringBtnLabel');
-      if (monLabel2) monLabel2.textContent = 'Verifikasi Lokasi PKL Siswa';
-    } else {
-      // Siswa: set data-role, CSS akan tampilkan tombol masuk+pulang otomatis
-      document.body.setAttribute('data-role', 'siswa');
-    }
+  // Set data-role LANGSUNG di body — jangan dibungkus if(actionsContainer)
+  // agar CSS selector body[data-role="siswa"] selalu berlaku meski container belum di-render
+  if (user.role === 'admin' || user.username === 'admin') {
+    document.body.setAttribute('data-role', 'admin');
+    var monLabel = document.getElementById('monitoringBtnLabel');
+    if (monLabel) monLabel.textContent = 'Verifikasi Kunjungan PKL';
+  } else if (user.role === 'guru') {
+    document.body.setAttribute('data-role', 'guru');
+    var monLabel2 = document.getElementById('monitoringBtnLabel');
+    if (monLabel2) monLabel2.textContent = 'Verifikasi Lokasi PKL Siswa';
+  } else {
+    // Siswa: tampilkan tombol Absen Masuk + Pulang
+    document.body.setAttribute('data-role', 'siswa');
   }
 
   renderStats();
